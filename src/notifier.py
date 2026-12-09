@@ -2,10 +2,8 @@ import urllib.parse
 import requests
 
 def enviar_mensaje_whatsapp(telefono, apikey, mensaje):
-    # Reemplazar caracteres especiales y formatear para URL
     mensaje_url = urllib.parse.quote(mensaje)
     url = f"https://api.callmebot.com/whatsapp.php?phone={telefono}&text={mensaje_url}&apikey={apikey}"
-    
     try:
         response = requests.get(url)
         if response.status_code == 200:
