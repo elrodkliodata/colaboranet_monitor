@@ -31,4 +31,4 @@ jobs:
         WHATSAPP_TELEFONO_2: ${{ secrets.WHATSAPP_TELEFONO_2 }}
         WHATSAPP_APIKEY_2: ${{ secrets.WHATSAPP_APIKEY_2 }}
       run: |
-        python -c "import json, os, asyncio\nfrom src.scraper import recolectar_sesion_unica\nfrom src.summarizer import resumir_con_gemini\nfrom src.notifier import enviar_mensaje_whatsapp\n\nasync def main():\n    config = json.loads(os.environ['COLABORANET_CONFIG'])\n    datos = await recolectar_sesion_unica(config, solo_hijo=None)\n    resumen = resumir_con_gemini(datos)\n    print(resumen)\n    \n    tel1 = os.environ.get('WHATSAPP_TELEFONO_1')\n    key1 = os.environ.get('WHATSAPP_APIKEY_1')\n    if tel1 and key1:\n        enviar_mensaje_whatsapp(tel1, key1, resumen)\n\n    tel2 = os.environ.get('WHATSAPP_TELEFONO_2')\n    key2 = os.environ.get('WHATSAPP_APIKEY_2')\n    if tel2 and key2:\n        enviar_mensaje_whatsapp(tel2, key2, resumen)\n\nasyncio.run(main())\n"
+        python -m src.main
