@@ -1,6 +1,11 @@
-import json
+import sys
 import os
+import json
 import asyncio
+
+# Forzar la inclusión del directorio raíz en sys.path para evitar ModuleNotFoundError
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from src.scraper import recolectar_sesion_unica
 from src.summarizer import resumir_con_gemini
 from src.notifier import enviar_mensaje_whatsapp
