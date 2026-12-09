@@ -16,7 +16,7 @@ def crear_cliente_genai() -> genai.Client:
 
 
 def resumir_con_gemini(
-    datos_portal: dict, modelo: str = "gemini-2.5-flash"
+    datos_portal: dict, modelo: str = "gemini-3.5-flash-lite"
 ) -> str:
     """Genera resumen familiar compatible con formato de lectura en WhatsApp, Telegram y Correo."""
     client = crear_cliente_genai()
