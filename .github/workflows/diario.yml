@@ -30,6 +30,5 @@ jobs:
         WHATSAPP_APIKEY_1: ${{ secrets.WHATSAPP_APIKEY_1 }}
         WHATSAPP_TELEFONO_2: ${{ secrets.WHATSAPP_TELEFONO_2 }}
         WHATSAPP_APIKEY_2: ${{ secrets.WHATSAPP_APIKEY_2 }}
-        PYTHONPATH: .
       run: |
-        python src/main.py
+        python -m src.main

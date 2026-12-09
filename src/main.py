@@ -3,7 +3,7 @@ import os
 import json
 import asyncio
 
-# Forzar la inclusión del directorio raíz en sys.path para evitar ModuleNotFoundError
+# Forzar la inclusión del directorio raíz en sys.path como redundancia de seguridad
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.scraper import recolectar_sesion_unica
