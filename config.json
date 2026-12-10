@@ -1,0 +1,33 @@
+{
+    "login_url": "https://www.colaboranet.com/vallarta/",
+    "usuario": "tutor.aguilartejera",
+    "password": "LG58",
+    "hijos": [
+        "Alonso",
+        "Nicolás",
+        "Ellis",
+        "Dominic"
+    ],
+    "notificaciones": {
+        "whatsapp": {
+            "proveedor": "green_api",
+            "green_api": {
+                "api_url": "https://7107.api.green-api.com",
+                "id_instance": "710722833489",
+                "api_token": "821468c0048a44a5b116c7f75fdf59ce58c3aa5a1b02455886",
+                "chat_ids": [
+                    "5215543482386@c.us",
+                    "5215585803995@c.us"
+                ]
+            }
+        },
+        "telegram_bot_token": "",
+        "telegram_chat_id": "",
+        "gmail_remitente": "rodrigo@ciencias.unam.mx",
+        "gmail_app_password": "cgtv usmg peho njwa",
+        "destinatarios": [
+            "rodrigo@ciencias.unam.mx",
+            "dorelichavezmancilla@gmail.com"
+        ]
+    }
+}

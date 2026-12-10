@@ -68,34 +68,40 @@ async def obtener_hijo_activo(page: Page, lista_hijos: list[str]) -> str | None:
 
 
 async def cambiar_a_hijo(page: Page, nombre_objetivo: str, lista_hijos: list[str]) -> bool:
-    """Abre el menu superior derecho '<Nombre> (Tutor)' y hace clic en 'Cambiar a <Hijo>'."""
+    """Cambia de hijo buscando directamente el enlace 'Cambiar a <Nombre>' en el DOM."""
     activo = await obtener_hijo_activo(page, lista_hijos)
     if activo and _norm(activo) == _norm(nombre_objetivo):
         print(f"   ↳ {nombre_objetivo} ya es el perfil activo.")
         return True
 
-    menu_tutor = page.locator(
-        "a:has-text('(Tutor)'), button:has-text('(Tutor)'), li:has-text('(Tutor)') > a, span:has-text('(Tutor)')"
-    ).first
-    await menu_tutor.click(timeout=8000)
-    await page.wait_for_timeout(800)
-
-    variantes = [
-        f"Cambiar a {nombre_objetivo}",
-        nombre_objetivo,
-    ]
-    for texto_opcion in variantes:
-        opcion = page.locator(f"a:has-text('{texto_opcion}'), li:has-text('{texto_opcion}') a").first
-        if await opcion.count() > 0 and await opcion.is_visible():
-            await opcion.click(timeout=8000)
-            await page.wait_for_load_state("networkidle", timeout=25000)
-            await page.wait_for_timeout(1800)
-            print(f"   ↳ Cambiado exitosamente a: {nombre_objetivo}")
+    # En Colaboranet los enlaces 'Cambiar a <Nombre>' ya existen en el HTML del dropdown superior derecho:
+    # podemos extraer su href o disparar el clic via JS aunque el menu este cerrado.
+    enlaces = page.locator("a")
+    total = await enlaces.count()
+    for i in range(total):
+        el = enlaces.nth(i)
+        try:
+            txt = (await el.inner_text(timeout=1000)).strip()
+        except Exception:
+            continue
+        if "cambiar a" in _norm(txt) and _norm(nombre_objetivo) in _norm(txt):
+            href = await el.get_attribute("href")
+            if href and not href.startswith("#") and not href.lower().startswith("javascript"):
+                # Navegar directo al href del cambio de alumno
+                if not href.startswith("http"):
+                    base = "https://www.colaboranet.com/vallarta/"
+                    href = base + href.lstrip("/")
+                await page.goto(href, wait_until="networkidle", timeout=30000)
+            else:
+                # Si es javascript o requiere click, lo disparamos directo en el DOM
+                await el.dispatch_event("click")
+                await page.wait_for_load_state("networkidle", timeout=30000)
+            await page.wait_for_timeout(2000)
+            print(f"   ↳ Cambiado exitosamente a: {nombre_objetivo} ({txt})")
             return True
 
-    print(f"⚠️ No se encontro la opcion 'Cambiar a {nombre_objetivo}' en el menu desplegable.")
+    print(f"⚠️ No se encontró 'Cambiar a {nombre_objetivo}' en el menú superior.")
     return False
-
 
 async def ir_a_menu_lateral(page: Page, nombre_seccion: str) -> tuple[str, bytes]:
     """Hace clic en una opcion del menu azul izquierdo ('Portada', 'Mensajes', 'Tareas', 'Exámenes')."""
