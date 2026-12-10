@@ -6,32 +6,68 @@ import time
 from datetime import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from zoneinfo import ZoneInfo
 import requests
+
+TZ_MEXICO = ZoneInfo("America/Mexico_City")
+
+
+def _ahora_mexico() -> datetime:
+    """Devuelve la fecha y hora actual en zona horaria de México."""
+    return datetime.now(TZ_MEXICO)
 
 
 def _limpiar_markdown_base(texto: str) -> str:
-    """Normaliza negritas dobles, encabezados y espacios excesivos."""
+    """Normaliza negritas dobles, encabezados y saltos de línea excesivos."""
     limpio = re.sub(r"\*\*(.+?)\*\*", r"*\1*", texto)
     limpio = re.sub(r"^#{1,3}\s*(.+)$", r"*\1*", limpio, flags=re.MULTILINE)
     limpio = re.sub(r"\n{3,}", "\n\n", limpio)
     return limpio.strip()
 
+def _normalizar_negritas_whatsapp_linea(linea: str) -> str:
+    """Limpia viñetas, espacios internos y negritas mal cerradas en una línea."""
+    texto = linea.strip()
+    if not texto:
+        return ""
+
+    # 1. Quita viñetas pegadas a asteriscos al inicio: "*•* Alonso*:" -> "• Alonso*:"
+    texto = re.sub(r"^\*+\s*([•\-])\s*\*+\s*", r"\1 ", texto)
+
+    # 2. Quita espacios internos pegados a los asteriscos: "* Español *" -> "*Español*"
+    texto = re.sub(r"\*\s+([^*\n]+?)\s+\*", r"*\1*", texto)
+    texto = re.sub(r"\*\s+([^*\n]+?)\*", r"*\1*", texto)
+    texto = re.sub(r"\*([^*\n]+?)\s+\*", r"*\1*", texto)
+
+    # 3. Evita "**" pegados
+    texto = texto.replace("**", "* *")
+
+    # 4. Si hay un '*' de cierre sin apertura antes de ':' (p. ej. "• Alonso*:"), abre el bloque
+    texto = re.sub(r"(^|[ \t])([A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 _-]+?)\*(:)", r"\1*\2*\3", texto)
+
+    # 5. Si aún queda número impar de '*', cierra el último bloque abierto o limpia el '*' suelto
+    if texto.count("*") % 2 != 0:
+        idx = texto.rfind("*")
+        texto = texto[:idx] + texto[idx + 1 :]
+
+    # 6. Separa asterisco pegado a guion ("*-" -> "* -") y limpia espacios múltiples
+    texto = re.sub(r"\*-(?=\S)", r"* -", texto)
+    texto = re.sub(r"[ \t]{2,}", " ", texto)
+    return texto.strip()
 
 def _formatear_para_whatsapp(texto: str) -> str:
-    """Adapta el resumen a lectura rápida en WhatsApp (*negrita* nativa)."""
+    """Adapta el texto a formato limpio y legible en WhatsApp (*negrita* nativa)."""
     base = _limpiar_markdown_base(texto)
-    # Evita asteriscos pegados a puntuación que a veces rompen el formato en WhatsApp
-    base = re.sub(r"\*\s+([^*]+?)\s+\*", r" *\1* ", base)
-    return base.strip()
+    lineas_limpias = [_normalizar_negritas_whatsapp_linea(linea) for linea in base.splitlines()]
+    resultado = "\n".join(lineas_limpias)
+    resultado = re.sub(r"\n{3,}", "\n\n", resultado)
+    return resultado.strip()
 
 
 def _formatear_para_correo_html(titulo: str, texto: str) -> str:
     """Convierte el resumen a HTML limpio y fácil de escanear en correo."""
-    base = _limpiar_markdown_base(texto)
+    base = _formatear_para_whatsapp(texto)
     escapado = html.escape(base)
-    # Convierte *texto* en negrita HTML
     con_negritas = re.sub(r"\*([^*\n]+?)\*", r"<strong>\1</strong>", escapado)
-    # Resalta la etiqueta de entrega para mañana
     con_negritas = con_negritas.replace(
         "🔴 MAÑANA",
         '<span style="color:#b91c1c;font-weight:700;">🔴 MAÑANA</span>',
@@ -52,7 +88,6 @@ def _formatear_para_correo_html(titulo: str, texto: str) -> str:
 </body>
 </html>"""
 
-
 def _dividir_mensaje(texto: str, max_len: int = 1500) -> list[str]:
     """Divide textos largos por saltos de línea para respetar límites de longitud."""
     if len(texto) <= max_len:
@@ -71,13 +106,15 @@ def _dividir_mensaje(texto: str, max_len: int = 1500) -> list[str]:
 
 
 def enviar_whatsapp(resumen: str, wa_cfg: dict):
-    """Envía el resumen por WhatsApp usando Green-API, CallMeBot, Twilio o Meta Cloud API."""
+    """Envía el resumen por WhatsApp usando APIs."""
     if not wa_cfg:
         print("⚠️ No se recibió configuración de WhatsApp.")
         return
 
     proveedor = (wa_cfg.get("proveedor") or "").lower().strip()
-    encabezado = f"🕕 *Resumen Colegio Vallarta ({datetime.now().strftime('%d/%m/%Y')} - 6:00 PM)*\n\n"
+    ahora = _ahora_mexico()
+    etiqueta_hora = ahora.strftime("%I:%M %p").lstrip("0")
+    encabezado = f"🕕 *Resumen Colegio Vallarta ({ahora.strftime('%d/%m/%Y')} - {etiqueta_hora})*\n\n"
     cuerpo_wa = _formatear_para_whatsapp(encabezado + resumen)
 
     if proveedor == "green_api":
@@ -106,7 +143,7 @@ def enviar_whatsapp(resumen: str, wa_cfg: dict):
                 )
                 if not resp.ok:
                     raise RuntimeError(f"Error Green-API ({resp.status_code}): {resp.text}")
-            print(f"✅ Resumen enviado por WhatsApp (Green-API) a {destino}.")
+            print(f"✅ Resumen enviado por WhatsApp a {destino}.")
 
     elif proveedor == "callmebot":
         destinatarios = wa_cfg.get("callmebot_destinatarios", [])
@@ -192,9 +229,9 @@ def enviar_correo(resumen: str, notif_cfg: dict):
         print("ℹ️ Correo omitido (falta gmail_remitente, gmail_app_password o destinatarios).")
         return
 
-    fecha_hoy = datetime.now().strftime("%d/%m/%Y")
+    fecha_hoy = _ahora_mexico().strftime("%d/%m/%Y")
     asunto = f"📋 Resumen Colegio Vallarta (Alonso, Nicolás, Ellis y Dominic) - {fecha_hoy}"
-    texto_plano = _limpiar_markdown_base(resumen).replace("*", "")
+    texto_plano = _formatear_para_whatsapp(resumen).replace("*", "")
     html_cuerpo = _formatear_para_correo_html(asunto, resumen)
 
     msg = MIMEMultipart("alternative")
@@ -227,7 +264,7 @@ def enviar_notificaciones(resumen: str, notif_cfg: dict):
             url,
             json={
                 "chat_id": notif_cfg["telegram_chat_id"],
-                "text": f"🕕 *Resumen Colegio Vallarta (6:00 PM)*\n\n{resumen}",
+                "text": f"🕕 *Resumen Colegio Vallarta*\n\n{resumen}",
                 "parse_mode": "Markdown",
             },
             timeout=15,
@@ -237,7 +274,7 @@ def enviar_notificaciones(resumen: str, notif_cfg: dict):
                 url,
                 json={
                     "chat_id": notif_cfg["telegram_chat_id"],
-                    "text": f"🕕 Resumen Colegio Vallarta (6:00 PM)\n\n{resumen}",
+                    "text": f"🕕 Resumen Colegio Vallarta\n\n{resumen}",
                 },
                 timeout=15,
             )

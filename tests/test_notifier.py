@@ -15,6 +15,20 @@ def test_formatear_para_whatsapp_convierte_negritas_y_encabezados():
     assert "*Español*" in out
 
 
+def test_formatear_para_whatsapp_corrige_vinetas_y_asteriscos_pegados():
+    entrada = (
+        "*📢 Avisos y Circulares *- Festival Navideño 2026: 11 de diciembre.\n"
+        "*•* Alonso*: * Español * — Tarea de lectura."
+    )
+    salida = notifier._formatear_para_whatsapp(entrada)
+
+    assert "*•*" not in salida
+    assert "* Español *" not in salida
+    assert "• *Alonso*:" in salida
+    assert "*Español*" in salida
+    assert salida.count("\n") == 1
+
+
 def test_formatear_para_correo_html_resalta_negritas_y_manana(sample_resumen):
     html_out = notifier._formatear_para_correo_html("Reporte Escolar", sample_resumen)
     assert "<strong>Alonso</strong>" in html_out
