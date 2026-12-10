@@ -5,31 +5,31 @@ on:
     - cron: "0 16 * * *"   # 10:00 AM hora de México (UTC-6)
     - cron: "0 0 * * *"    # 6:00 PM hora de México (UTC-6)
   workflow_dispatch:
-  
+
 jobs:
   run-bot:
     runs-on: ubuntu-latest
     steps:
-    - name: Descargar repositorio
-      uses: actions/checkout@v3
+      - name: Descargar repositorio
+        uses: actions/checkout@v3
 
-    - name: Configurar Python
-      uses: actions/setup-python@v4
-      with:
-        python-version: '3.10'
+      - name: Configurar Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
 
-    - name: Instalar dependencias
-      run: |
-        pip install -r requirements.txt
-        playwright install --with-deps chromium
+      - name: Instalar dependencias
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
 
-    - name: Ejecutar Bot de Colaboranet
-      env:
-        COLABORANET_CONFIG: ${{ secrets.COLABORANET_CONFIG }}
-        GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        WHATSAPP_TELEFONO_1: ${{ secrets.WHATSAPP_TELEFONO_1 }}
-        WHATSAPP_APIKEY_1: ${{ secrets.WHATSAPP_APIKEY_1 }}
-        WHATSAPP_TELEFONO_2: ${{ secrets.WHATSAPP_TELEFONO_2 }}
-        WHATSAPP_APIKEY_2: ${{ secrets.WHATSAPP_APIKEY_2 }}
-      run: |
-        python -m src.main
+      - name: Ejecutar Bot de Colaboranet
+        env:
+          COLABORANET_CONFIG: ${{ secrets.COLABORANET_CONFIG }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          WHATSAPP_TELEFONO_1: ${{ secrets.WHATSAPP_TELEFONO_1 }}
+          WHATSAPP_APIKEY_1: ${{ secrets.WHATSAPP_APIKEY_1 }}
+          WHATSAPP_TELEFONO_2: ${{ secrets.WHATSAPP_TELEFONO_2 }}
+          WHATSAPP_APIKEY_2: ${{ secrets.WHATSAPP_APIKEY_2 }}
+        run: |
+          python -m src.main
