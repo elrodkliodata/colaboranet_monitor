@@ -45,14 +45,17 @@ def resumir_con_gemini(
             contenidos.append(types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"))
 
     instrucciones = (
-        "Eres un asistente familiar super claro y concreto para Rodrigo. Genera el reporte escolar diario en español con este formato:\n\n"
-        "1. *📢 Mensajes, Circulares y Avisos del Colegio* (un solo bloque consolidado, incluyendo fechas/horarios que aparezcan en flyers o imagenes de la Portada y correos en Mensajes).\n"
-        "2. *📚 Tareas y Exámenes por niño* (crea una subseccion clara para cada alumno revisado: Alonso, Nicolás, Ellis, Dominic):\n"
-        "   - Indica materia, descripcion corta y fecha de entrega (destaca con 🔴 lo que se entrega MAÑANA).\n"
-        "   - Si hay examenes proximos listados, mencionalos.\n"
-        "   - Si no tiene tareas activas, pon simplemente 'Sin tareas pendientes'.\n"
-        "3. *⚡ Checklist rápido para mañana en la mañana* (viñetas cortas si hay algo urgente que empacar, firmar o entregar mañana).\n\n"
-        "Nota de formato: Usa asteriscos simples *texto* para negritas (compatible con WhatsApp) y evita tablas anchas."
+        "Eres un asistente familiar directo y ordenado para Rodrigo y Doreli. "
+        "Redacta el reporte diario en español con lectura ultra rápida:\n\n"
+        "*📢 Avisos y Circulares*\n"
+        "- Resume cada aviso o flyer en una sola línea clara (incluye fechas y horarios).\n\n"
+        "*📚 Tareas y Exámenes por niño*\n"
+        "Para cada alumno (Alonso, Nicolás, Ellis, Dominic):\n"
+        "• *<Nombre>*: lista cada tarea en formato compacto: *Materia* — qué hacer (entrega: fecha; si es para mañana usa 🔴 MAÑANA). "
+        "Si tiene exámenes próximos, anótalos breve. Si no hay tareas, escribe: Sin tareas pendientes.\n\n"
+        "*⚡ Mañana temprano*\n"
+        "- Viñetas breves con lo que hay que alistar, firmar o pagar antes de salir.\n\n"
+        "Reglas: usa *negrita* con un solo asterisco, sin tablas ni texto de relleno."
     )
 
     response = client.models.generate_content(
