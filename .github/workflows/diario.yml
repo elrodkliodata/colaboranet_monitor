@@ -11,12 +11,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Descargar repositorio
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Configurar Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: Cache de mensajes leídos de Colaboranet
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: colaboranet-mensajes-${{ github.run_id }}
+          restore-keys: |
+            colaboranet-mensajes-
 
       - name: Instalar dependencias
         run: |

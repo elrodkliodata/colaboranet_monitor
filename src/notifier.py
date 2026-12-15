@@ -24,6 +24,7 @@ def _limpiar_markdown_base(texto: str) -> str:
     limpio = re.sub(r"\n{3,}", "\n\n", limpio)
     return limpio.strip()
 
+
 def _normalizar_negritas_whatsapp_linea(linea: str) -> str:
     """Limpia viñetas, espacios internos y negritas mal cerradas en una línea."""
     texto = linea.strip()
@@ -33,24 +34,38 @@ def _normalizar_negritas_whatsapp_linea(linea: str) -> str:
     # 1. Quita viñetas pegadas a asteriscos al inicio: "*•* Alonso*:" -> "• Alonso*:"
     texto = re.sub(r"^\*+\s*([•\-])\s*\*+\s*", r"\1 ", texto)
 
-    # 2. Quita espacios internos pegados a los asteriscos: "* Español *" -> "*Español*"
-    texto = re.sub(r"\*\s+([^*\n]+?)\s+\*", r"*\1*", texto)
-    texto = re.sub(r"\*\s+([^*\n]+?)\*", r"*\1*", texto)
-    texto = re.sub(r"\*([^*\n]+?)\s+\*", r"*\1*", texto)
-
-    # 3. Evita "**" pegados
+    # 2. Evita "**" pegados
     texto = texto.replace("**", "* *")
 
-    # 4. Si hay un '*' de cierre sin apertura antes de ':' (p. ej. "• Alonso*:"), abre el bloque
-    texto = re.sub(r"(^|[ \t])([A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 _-]+?)\*(:)", r"\1*\2*\3", texto)
+    # 3. Si hay un '*' de cierre sin apertura al inicio antes de ':' (p. ej. "• Alonso*:"), abre el bloque
+    texto = re.sub(
+        r"^([•\-]\s+|[ \t]*)([A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 _-]+?)\*(:)",
+        r"\1*\2*\3",
+        texto,
+    )
 
-    # 5. Si aún queda número impar de '*', cierra el último bloque abierto o limpia el '*' suelto
+    # 4. Si aún queda número impar de '*', elimina el último '*' suelto
     if texto.count("*") % 2 != 0:
         idx = texto.rfind("*")
         texto = texto[:idx] + texto[idx + 1 :]
 
-    # 6. Separa asterisco pegado a guion ("*-" -> "* -") y limpia espacios múltiples
-    texto = re.sub(r"\*-(?=\S)", r"* -", texto)
+    # 5. Procesa cada par *...* en orden: quita espacios internos y separa cierres pegados
+    partes = texto.split("*")
+    salida = []
+    for i, frag in enumerate(partes):
+        if i % 2 == 1:
+            # Interior de negrita: sin espacios pegados a los asteriscos
+            salida.append(f"*{frag.strip()}*")
+        else:
+            # Exterior de negrita: si viene justo después de cerrar '*palabra*' y empieza con letra/número o guion pegado
+            if i > 0 and frag:
+                if re.match(r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]", frag):
+                    frag = " " + frag
+                elif frag.startswith("-") and len(frag) > 1 and not frag[1].isspace():
+                    frag = " " + frag
+            salida.append(frag)
+
+    texto = "".join(salida)
     texto = re.sub(r"[ \t]{2,}", " ", texto)
     return texto.strip()
 
@@ -88,6 +103,7 @@ def _formatear_para_correo_html(titulo: str, texto: str) -> str:
 </body>
 </html>"""
 
+
 def _dividir_mensaje(texto: str, max_len: int = 1500) -> list[str]:
     """Divide textos largos por saltos de línea para respetar límites de longitud."""
     if len(texto) <= max_len:
@@ -117,7 +133,7 @@ def enviar_whatsapp(resumen: str, wa_cfg: dict):
     icono_hora = "🕙" if ahora.hour < 13 else "🕕"
     encabezado = f"{icono_hora} *Resumen Colegio Vallarta ({ahora.strftime('%d/%m/%Y')} - {etiqueta_hora})*\n\n"
     cuerpo_wa = _formatear_para_whatsapp(encabezado + resumen)
-    
+
     if proveedor == "green_api":
         gapi = wa_cfg.get("green_api", {})
         id_instance = str(gapi.get("id_instance", "")).strip()
@@ -260,12 +276,15 @@ def enviar_notificaciones(resumen: str, notif_cfg: dict):
         print("ℹ️ WhatsApp omitido (sin bloque 'whatsapp' en configuración).")
 
     if notif_cfg.get("telegram_bot_token") and notif_cfg.get("telegram_chat_id"):
+        ahora = _ahora_mexico()
+        icono_hora = "🕙" if ahora.hour < 13 else "🕕"
+        cuerpo_tg = _formatear_para_whatsapp(resumen)
         url = f"https://api.telegram.org/bot{notif_cfg['telegram_bot_token']}/sendMessage"
         resp = requests.post(
             url,
             json={
                 "chat_id": notif_cfg["telegram_chat_id"],
-                "text": f"🕕 *Resumen Colegio Vallarta*\n\n{resumen}",
+                "text": f"{icono_hora} *Resumen Colegio Vallarta*\n\n{cuerpo_tg}",
                 "parse_mode": "Markdown",
             },
             timeout=15,
@@ -275,7 +294,7 @@ def enviar_notificaciones(resumen: str, notif_cfg: dict):
                 url,
                 json={
                     "chat_id": notif_cfg["telegram_chat_id"],
-                    "text": f"🕕 Resumen Colegio Vallarta\n\n{resumen}",
+                    "text": f"{icono_hora} Resumen Colegio Vallarta\n\n{cuerpo_tg.replace('*', '')}",
                 },
                 timeout=15,
             )
