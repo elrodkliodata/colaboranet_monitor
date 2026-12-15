@@ -114,9 +114,10 @@ def enviar_whatsapp(resumen: str, wa_cfg: dict):
     proveedor = (wa_cfg.get("proveedor") or "").lower().strip()
     ahora = _ahora_mexico()
     etiqueta_hora = ahora.strftime("%I:%M %p").lstrip("0")
-    encabezado = f"🕕 *Resumen Colegio Vallarta ({ahora.strftime('%d/%m/%Y')} - {etiqueta_hora})*\n\n"
+    icono_hora = "🕙" if ahora.hour < 13 else "🕕"
+    encabezado = f"{icono_hora} *Resumen Colegio Vallarta ({ahora.strftime('%d/%m/%Y')} - {etiqueta_hora})*\n\n"
     cuerpo_wa = _formatear_para_whatsapp(encabezado + resumen)
-
+    
     if proveedor == "green_api":
         gapi = wa_cfg.get("green_api", {})
         id_instance = str(gapi.get("id_instance", "")).strip()

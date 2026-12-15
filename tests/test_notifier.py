@@ -71,6 +71,59 @@ def test_enviar_whatsapp_green_api_lanza_error_si_api_falla(mock_post, sample_re
         notifier.enviar_whatsapp(sample_resumen, sample_config["notificaciones"]["whatsapp"])
 
 
+@patch("src.notifier.requests.get")
+def test_enviar_whatsapp_callmebot(mock_get, sample_resumen):
+    mock_resp = MagicMock()
+    mock_resp.raise_for_status = MagicMock()
+    mock_get.return_value = mock_resp
+
+    cfg = {
+        "proveedor": "callmebot",
+        "callmebot_destinatarios": [{"telefono": "+5215512345678", "apikey": "abc123"}],
+    }
+    notifier.enviar_whatsapp(sample_resumen, cfg)
+    assert mock_get.call_count == 1
+    assert mock_get.call_args.kwargs["params"]["phone"] == "5215512345678"
+
+
+@patch("src.notifier.requests.post")
+def test_enviar_whatsapp_twilio_y_meta_cloud(mock_post, sample_resumen):
+    mock_resp = MagicMock()
+    mock_resp.ok = True
+    mock_resp.raise_for_status = MagicMock()
+    mock_post.return_value = mock_resp
+
+    notifier.enviar_whatsapp(
+        sample_resumen,
+        {
+            "proveedor": "twilio",
+            "twilio": {
+                "account_sid": "AC123",
+                "auth_token": "tok",
+                "from_whatsapp": "whatsapp:+14155238886",
+                "to_whatsapp": ["+5215512345678"],
+            },
+        },
+    )
+    notifier.enviar_whatsapp(
+        sample_resumen,
+        {
+            "proveedor": "meta_cloud",
+            "meta_cloud": {
+                "access_token": "eaag123",
+                "phone_number_id": "123456",
+                "destinatarios": ["+5215512345678"],
+            },
+        },
+    )
+    assert mock_post.call_count == 2
+
+
+def test_enviar_whatsapp_proveedor_desconocido_no_lanza_error(sample_resumen, capsys):
+    notifier.enviar_whatsapp(sample_resumen, {"proveedor": "otro_proveedor"})
+    assert "no reconocido" in capsys.readouterr().out
+
+
 @patch("src.notifier.smtplib.SMTP_SSL")
 def test_enviar_correo_envia_multipart_html_y_texto(mock_smtp_ssl, sample_resumen, sample_config):
     server_instance = MagicMock()
@@ -99,6 +152,22 @@ def test_enviar_notificaciones_dispara_whatsapp_y_correo(mock_wa, mock_mail, sam
     mock_mail.assert_called_once()
 
 
+@patch("src.notifier.requests.post")
+def test_enviar_notificaciones_telegram_con_fallback(mock_post, sample_resumen):
+    resp_fail = MagicMock()
+    resp_fail.ok = False
+    resp_ok = MagicMock()
+    resp_ok.ok = True
+    mock_post.side_effect = [resp_fail, resp_ok]
+
+    cfg = {"telegram_bot_token": "tok123", "telegram_chat_id": "999"}
+    notifier.enviar_notificaciones(sample_resumen, cfg)
+
+    assert mock_post.call_count == 2
+    assert "parse_mode" in mock_post.call_args_list[0].kwargs["json"]
+    assert "parse_mode" not in mock_post.call_args_list[1].kwargs["json"]
+
+
 def test_enviar_correo_omite_si_faltan_credenciales(sample_resumen, capsys):
     notifier.enviar_correo(sample_resumen, {"gmail_remitente": "", "gmail_app_password": "", "destinatarios": []})
     captured = capsys.readouterr()
@@ -119,3 +188,15 @@ def test_enviar_mensaje_whatsapp_usa_variables_de_entorno_green_api(monkeypatch,
         assert args[0] == sample_resumen
         assert args[1]["proveedor"] == "green_api"
         assert args[1]["green_api"]["chat_ids"] == ["5215543482386@c.us", "5215585803995@c.us"]
+
+
+def test_enviar_mensaje_whatsapp_fallback_callmebot(monkeypatch, sample_resumen):
+    monkeypatch.delenv("GREEN_ID_INSTANCE", raising=False)
+    monkeypatch.delenv("GREEN_API_TOKEN", raising=False)
+    monkeypatch.setenv("WHATSAPP_TELEFONO_1", "5215511112222")
+    monkeypatch.setenv("WHATSAPP_APIKEY_1", "key_callmebot")
+
+    with patch("src.notifier.enviar_whatsapp") as mock_wa:
+        notifier.enviar_mensaje_whatsapp(sample_resumen, None)
+        mock_wa.assert_called_once()
+        assert mock_wa.call_args.args[1]["proveedor"] == "callmebot"
