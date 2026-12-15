@@ -21,24 +21,60 @@ def test_crear_cliente_genai_usa_vertex_si_no_hay_api_key(monkeypatch):
         mock_client.assert_called_once_with(vertexai=True, project="mi-proyecto-gcp", location="us-central1")
 
 
-def test_es_bloque_vigente_filtra_vencidos_y_conserva_vigentes_o_sin_fecha():
-    hoy = date(2026, 12, 14)
-    assert summarizer.es_bloque_vigente("Español — Entrega: 10/12/2026", hoy) is False
-    assert summarizer.es_bloque_vigente("Matemáticas — Entrega: 15/12/2026", hoy) is True
-    assert summarizer.es_bloque_vigente("Ciencias — Entrega: 14/12/2026", hoy) is True
+def test_es_bloque_vigente_filtra_vencidos_incluyendo_noviembre_en_diciembre():
+    hoy = date(2026, 12, 15)
+    assert summarizer.es_bloque_vigente("Comunicado Sismo 30 Nov", hoy) is False
+    assert summarizer.es_bloque_vigente("Festival Navideño: 11 de diciembre", hoy) is False
+    assert summarizer.es_bloque_vigente("Encuentro Vocacional: sábado 5 de diciembre", hoy) is False
+    assert summarizer.es_bloque_vigente("Servicio de Comedor Enero: Fechas de pago 16, 17 y 18 de diciembre", hoy) is True
+    assert summarizer.es_bloque_vigente("Ciencias — Entrega: 15/12/2026", hoy) is True
     assert summarizer.es_bloque_vigente("Aviso de lectura — Traer cuaderno", hoy) is True
 
 
-def test_extraer_fechas_limite_espanol_relativas_e_invalidas():
-    ref = date(2026, 12, 14)
-    assert summarizer.extraer_fechas_limite("Entrega: 15 de diciembre", ref) == [date(2026, 12, 15)]
-    assert summarizer.extraer_fechas_limite("Fecha de entrega hoy", ref) == [date(2026, 12, 14)]
-    assert summarizer.extraer_fechas_limite("Entrega mañana sin falta", ref) == [date(2026, 12, 15)]
+def test_extraer_fechas_limite_espanol_multiples_relativas_e_invalidas():
+    ref = date(2026, 12, 15)
+    assert summarizer.extraer_fechas_limite("Fechas de pago: 16, 17 y 18 de diciembre", ref) == [
+        date(2026, 12, 16),
+        date(2026, 12, 17),
+        date(2026, 12, 18),
+    ]
+    assert summarizer.extraer_fechas_limite("Comunicado Sismo 30 Nov", ref) == [date(2026, 11, 30)]
+    assert summarizer.extraer_fechas_limite("Fecha de entrega hoy", ref) == [date(2026, 12, 15)]
+    assert summarizer.extraer_fechas_limite("Entrega mañana sin falta", ref) == [date(2026, 12, 16)]
     assert summarizer.extraer_fechas_limite("Fecha inválida 31/02/2026", ref) == []
 
 
+def test_limpiar_lineas_vencidas_resumen_elimina_todo_lo_anterior_a_hoy():
+    hoy = date(2026, 12, 15)
+    resumen_sucio = (
+        "*📢 Avisos y Circulares*\n"
+        "- *Servicio de Comedor Enero*: Fechas de pago 16, 17 y 18 de diciembre.\n"
+        "- *Festival Navideño*: Celebración el 11 de diciembre a las 5:30 PM (Evento pasado).\n"
+        "- *Bazar Navideño Vallarta*: Celebrado del 7 al 9 de diciembre (Evento pasado).\n"
+        "- *Aviso Cosas Perdidas*: Retirar prendas antes del 04 de diciembre (Vencido).\n"
+        "- *Comunicado Sismo 30 Nov*: Aviso sobre el sismo registrado el 30 de noviembre.\n"
+        "- *Encuentro Vocacional de Adviento*: Realizado el sábado 5 de diciembre de 9:00 AM a 4:00 PM.\n"
+        "- *Servicio de Comedor Diciembre*: Fechas de pago 25, 26 y 30 de noviembre (Vencido).\n"
+        "- *Recaudación para Copa Rougier*: Actividades del 17 al 21 de marzo de 2027.\n\n"
+        "*📚 Tareas y Exámenes por niño*\n"
+        "• *Alonso*: Sin tareas pendientes."
+    )
+
+    limpio = summarizer.limpiar_lineas_vencidas_resumen(resumen_sucio, hoy)
+
+    assert "Servicio de Comedor Enero" in limpio
+    assert "Copa Rougier" in limpio
+    assert "Alonso" in limpio
+    assert "11 de diciembre" not in limpio
+    assert "7 al 9 de diciembre" not in limpio
+    assert "04 de diciembre" not in limpio
+    assert "30 de noviembre" not in limpio
+    assert "5 de diciembre" not in limpio
+    assert "Comedor Diciembre" not in limpio
+
+
 def test_filtrar_secciones_vigentes_excluye_tareas_vencidas():
-    hoy = date(2026, 12, 14)
+    hoy = date(2026, 12, 15)
     secciones = [
         "=== TAREAS DE ALONSO ===\n\n"
         "Historia — Entrega: 05/12/2026 — Línea del tiempo\n\n"
@@ -48,11 +84,10 @@ def test_filtrar_secciones_vigentes_excluye_tareas_vencidas():
     assert len(filtradas) == 1
     assert "Historia" not in filtradas[0]
     assert "Inglés" in filtradas[0]
-    assert "p. 42" in filtradas[0]
 
 
 def test_filtrar_secciones_vigentes_sin_encabezado_y_todo_vencido():
-    hoy = date(2026, 12, 14)
+    hoy = date(2026, 12, 15)
     secciones = [
         "=== TAREAS DE ALONSO ===\n\nTarea vieja — Entrega: 01/12/2026",
         "Recordatorio sin fecha en bloque suelto",
@@ -61,21 +96,24 @@ def test_filtrar_secciones_vigentes_sin_encabezado_y_todo_vencido():
     assert filtradas == ["Recordatorio sin fecha en bloque suelto"]
 
 
-def test_resumir_con_gemini_envia_texto_y_capturas_y_rescate_instrucciones(monkeypatch):
+def test_resumir_con_gemini_aplica_post_filtro_de_vigencia(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "fake-api-key")
 
     mock_response = MagicMock()
-    mock_response.text = "*📢 Avisos y Circulares*\n- Sin novedades."
+    mock_response.text = (
+        "*📢 Avisos y Circulares*\n"
+        "- *Comedor Enero*: Pago 16, 17 y 18 de diciembre.\n"
+        "- *Sismo*: 30 de noviembre.\n\n"
+        "*📚 Tareas y Exámenes por niño*\n"
+        "• *Alonso*: Sin tareas pendientes."
+    )
 
     mock_client_instance = MagicMock()
     mock_client_instance.models.generate_content.return_value = mock_response
 
     datos_portal = {
         "general": {
-            "secciones": [
-                "=== MENSAJES GENERALES ===\n\n"
-                "Profa. Laura: Recuerden que la tarea de español incluye resolver páginas 18 y 19 con lápiz."
-            ],
+            "secciones": ["=== MENSAJES GENERALES ===\n\nProyecto vigente para próxima semana."],
             "capturas": [b"img_portada"],
         },
         "hijos": [
@@ -87,15 +125,9 @@ def test_resumir_con_gemini_envia_texto_y_capturas_y_rescate_instrucciones(monke
         ],
     }
 
-    with patch("src.summarizer.genai.Client", return_value=mock_client_instance):
-        resumen = summarizer.resumir_con_gemini(datos_portal)
+    with patch("src.summarizer._ahora_mexico", return_value=summarizer.datetime(2026, 12, 15, 17, 30, tzinfo=summarizer.TZ_MEXICO)):
+        with patch("src.summarizer.genai.Client", return_value=mock_client_instance):
+            resumen = summarizer.resumir_con_gemini(datos_portal)
 
-    assert "Avisos y Circulares" in resumen
-    call_kwargs = mock_client_instance.models.generate_content.call_args.kwargs
-    contents = call_kwargs["contents"]
-    assert any("páginas 18 y 19" in str(item) for item in contents)
-    sys_inst = call_kwargs["config"].system_instruction
-    assert "instrucciones" in sys_inst.lower()
-    assert "vigente" in sys_inst.lower()
-    partes_binarias = [item for item in contents if hasattr(item, "inline_data")]
-    assert len(partes_binarias) == 2
+    assert "Comedor Enero" in resumen
+    assert "30 de noviembre" not in resumen

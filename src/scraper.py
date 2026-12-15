@@ -16,7 +16,7 @@ def _norm(texto: str) -> str:
 
 
 def _cargar_cache_mensajes(ruta: str) -> dict[str, dict]:
-    """Carga el diccionario {msg_id: {'titulo': ..., 'fecha': ..., 'texto': ...}} desde disco."""
+    """Carga el diccionario {msg_id: {'resumen': ..., 'texto': ...}} desde disco."""
     if not ruta or not os.path.exists(ruta):
         return {}
     try:
@@ -28,7 +28,7 @@ def _cargar_cache_mensajes(ruta: str) -> dict[str, dict]:
 
 
 def _guardar_cache_mensajes(ruta: str, cache: dict[str, dict], max_items: int = 120) -> None:
-    """Guarda el cache en disco conservando los ultimos `max_items` mensajes para que no crezca sin limite."""
+    """Guarda el cache en disco conservando los ultimos `max_items` mensajes."""
     if not ruta:
         return
     os.makedirs(os.path.dirname(ruta) or ".", exist_ok=True)
@@ -58,8 +58,8 @@ async def extract_all_text(page: Page) -> str:
     return "\n---\n".join(partes)
 
 
-async def _scroll_completo(page: Page, pasos: int = 5, salto_px: int = 750) -> None:
-    """Recorre la pagina hacia abajo para activar lazy-loading de flyers/imagenes y regresa arriba."""
+async def _scroll_completo(page: Page, pasos: int = 3, salto_px: int = 700) -> None:
+    """Recorre la pagina hacia abajo para activar lazy-loading y regresa arriba."""
     for i in range(1, pasos + 1):
         await page.evaluate(f"window.scrollTo(0, {i * salto_px})")
         await page.wait_for_timeout(350)
@@ -68,7 +68,7 @@ async def _scroll_completo(page: Page, pasos: int = 5, salto_px: int = 750) -> N
 
 
 async def login_colaboranet(page: Page, url: str, usuario: str, password: str):
-    """Inicia sesion unica en Colegio Vallarta (placeholders 'Usuario', 'Contraseña' y boton 'Entrar')."""
+    """Inicia sesion unica en Colegio Vallarta."""
     await page.goto(url, wait_until="domcontentloaded", timeout=45000)
     await page.wait_for_timeout(1500)
 
@@ -137,8 +137,8 @@ async def cambiar_a_hijo(page: Page, nombre_objetivo: str, lista_hijos: list[str
     return False
 
 
-async def ir_a_menu_lateral(page: Page, nombre_seccion: str, pasos_scroll: int = 2) -> tuple[str, bytes]:
-    """Hace clic en una opcion del menu azul izquierdo ('Portada', 'Mensajes', 'Tareas', 'Exámenes')."""
+async def _clic_menu_lateral(page: Page, nombre_seccion: str) -> None:
+    """Hace clic en la opcion indicada del menu lateral izquierdo."""
     selector = (
         f"nav a:has-text('{nombre_seccion}'), "
         f"aside a:has-text('{nombre_seccion}'), "
@@ -161,11 +161,32 @@ async def ir_a_menu_lateral(page: Page, nombre_seccion: str, pasos_scroll: int =
         except Exception:
             continue
 
-    await _scroll_completo(page, pasos=pasos_scroll)
 
+async def ir_a_menu_lateral(page: Page, nombre_seccion: str, pasos_scroll: int = 2) -> tuple[str, bytes]:
+    """Navega a una seccion del menu lateral y devuelve texto + 1 captura full_page."""
+    await _clic_menu_lateral(page, nombre_seccion)
+    await _scroll_completo(page, pasos=pasos_scroll)
     texto = await extract_all_text(page)
     captura = await page.screenshot(full_page=True, type="jpeg", quality=75)
     return texto, captura
+
+
+async def capturar_portada_reciente(page: Page, num_pantallas: int = 3, salto_px: int = 700) -> tuple[str, list[bytes]]:
+    """
+    Abre Portada y toma `num_pantallas` capturas de viewport en alta nitidez (en vez de un full_page
+    gigante que comprime letras chicas e incluye avisos viejos de meses pasados al fondo).
+    """
+    await _clic_menu_lateral(page, "Portada")
+    capturas: list[bytes] = []
+    for idx in range(num_pantallas):
+        await page.evaluate(f"window.scrollTo(0, {idx * salto_px})")
+        await page.wait_for_timeout(450)
+        img = await page.screenshot(full_page=False, type="jpeg", quality=85)
+        capturas.append(img)
+
+    await page.evaluate("window.scrollTo(0, 0)")
+    texto = await extract_all_text(page)
+    return texto, capturas
 
 
 def _construir_url_detalle_mensaje(url_actual: str, href: str) -> str:
@@ -181,10 +202,7 @@ def _construir_url_detalle_mensaje(url_actual: str, href: str) -> str:
 
 
 async def _descubrir_mensajes_en_bandeja(page: Page, max_mensajes: int = 10) -> list[dict]:
-    """
-    Busca en el DOM de la bandeja de Mensajes enlaces o elementos con `CMMsgDetail` o `pIdMsg`.
-    Devuelve una lista ordenada de dicts: [{'id': '18155514', 'href': '...', 'resumen': '...'}].
-    """
+    """Busca en el DOM de la bandeja de Mensajes enlaces o filas con `CMMsgDetail` o `pIdMsg`."""
     script = """
     () => {
         const encontrados = [];
@@ -238,12 +256,7 @@ async def extraer_mensajes_detallados(
     cache_mensajes: dict[str, dict],
     max_mensajes: int = 8,
 ) -> tuple[str, bytes]:
-    """
-    Abre la bandeja de Mensajes, detecta los `max_mensajes` mas recientes y:
-    - Si un `pIdMsg` ya esta en `cache_mensajes`, reutiliza su texto completo sin hacer clic.
-    - Si es nuevo, entra al detalle, extrae el cuerpo completo y lo guarda en `cache_mensajes`.
-    Devuelve el texto consolidado (bandeja + detalles completos) y la captura de la bandeja.
-    """
+    """Abre la bandeja de Mensajes y extrae el cuerpo completo de los `max_mensajes` recientes con cache."""
     txt_bandeja, img_bandeja = await ir_a_menu_lateral(page, "Mensajes", pasos_scroll=2)
     url_bandeja = page.url
     items = await _descubrir_mensajes_en_bandeja(page, max_mensajes=max_mensajes)
@@ -278,7 +291,6 @@ async def extraer_mensajes_detallados(
             await page.wait_for_timeout(1500)
             texto_completo = (await extract_all_text(page)).strip()
 
-            # Limpia menu lateral repetido si viene al principio para ahorrar tokens
             texto_limpio = re.sub(r"\n{3,}", "\n\n", texto_completo)
             if texto_limpio:
                 cache_mensajes[msg_id] = {
@@ -291,7 +303,6 @@ async def extraer_mensajes_detallados(
             print(f"   ⚠️ No se pudo abrir el detalle del mensaje {msg_id}: {exc}")
 
     if nuevos_abiertos > 0:
-        # Regresamos a una vista limpia si navegamos a detalles
         try:
             await page.goto(url_bandeja, wait_until="networkidle", timeout=20000)
             await page.wait_for_timeout(1000)
@@ -321,12 +332,7 @@ async def recolectar_sesion_unica(
     cache_path: str | None = DEFAULT_CACHE_PATH,
     max_mensajes_por_bandeja: int = 8,
 ) -> dict:
-    """
-    Inicia UNA sola sesion:
-    1) Captura Portada (con scroll completo para flyers) y Mensajes generales (abriendo detalles nuevos).
-    2) Recorre cada hijo usando 'Cambiar a <Nombre>' y extrae sus Mensajes propios, Tareas y Examenes.
-    3) Persiste el cache de mensajes por `pIdMsg` para no re-abrir en futuras corridas lo ya extraido.
-    """
+    """Inicia sesion unica, captura Portada nitida + Mensajes detallados con cache + Tareas/Examenes."""
     lista_hijos: list[str] = config["hijos"]
     hijos_a_revisar = [
         h for h in lista_hijos
@@ -356,10 +362,10 @@ async def recolectar_sesion_unica(
             print("🔐 Iniciando sesión única en Colaboranet Colegio Vallarta...")
             await login_colaboranet(page, config["login_url"], config["usuario"], config["password"])
 
-            print("📰 Capturando Portada (Circulares / Flyers con scroll completo)...")
-            txt_portada, img_portada = await ir_a_menu_lateral(page, "Portada", pasos_scroll=6)
+            print("📰 Capturando Portada reciente en alta nitidez...")
+            txt_portada, imgs_portada = await capturar_portada_reciente(page, num_pantallas=3, salto_px=700)
             resultado["general"]["secciones"].append(f"=== PORTADA Y CIRCULARES ===\n{txt_portada}")
-            resultado["general"]["capturas"].append(img_portada)
+            resultado["general"]["capturas"].extend(imgs_portada)
 
             activo_inicial = await obtener_hijo_activo(page, lista_hijos)
             etiqueta_inicial = f" (vista inicial: {activo_inicial})" if activo_inicial else ""
@@ -376,8 +382,10 @@ async def recolectar_sesion_unica(
             resultado["general"]["capturas"].append(img_mensajes)
 
             if save_debug_dir:
-                with open(os.path.join(save_debug_dir, "00_general_portada.jpg"), "wb") as f:
-                    f.write(img_portada)
+                for i_p, img_p in enumerate(imgs_portada):
+                    nombre_p = "00_general_portada.jpg" if i_p == 0 else f"00_general_portada_{i_p + 1}.jpg"
+                    with open(os.path.join(save_debug_dir, nombre_p), "wb") as f:
+                        f.write(img_p)
                 with open(os.path.join(save_debug_dir, "01_general_mensajes.jpg"), "wb") as f:
                     f.write(img_mensajes)
 
@@ -394,14 +402,12 @@ async def recolectar_sesion_unica(
 
                 datos_hijo = {"nombre": nombre_hijo, "secciones": [], "capturas": []}
 
-                # Si no es el hijo inicial, revisamos su bandeja de Mensajes por si tiene mensajes propios de su grado
                 if not (activo_inicial and _norm(nombre_hijo) == _norm(activo_inicial)):
                     txt_msg_hijo, _ = await extraer_mensajes_detallados(
                         page,
                         cache_mensajes=cache_mensajes,
                         max_mensajes=max_mensajes_por_bandeja,
                     )
-                    # Evita duplicar bloques ya enviados en general para no inflar el prompt
                     bloques_exclusivos = []
                     for bloque in txt_msg_hijo.split("--- DETALLE MENSAJE "):
                         if not bloque.startswith("(ID "):
