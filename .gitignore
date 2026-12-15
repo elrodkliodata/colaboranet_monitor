@@ -2,3 +2,22 @@
 sample_data/
 capturas_debug/
 .cache/
+src/__pycache__/
+tests/__pycache__/
+
+# Bytecode de Python y entornos
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+
+# Pruebas, cobertura y caché del bot
+.pytest_cache/
+.coverage
+htmlcov/
+.cache/
+
+# Archivos de macOS
+.DS_Store
+**/.DS_Store
