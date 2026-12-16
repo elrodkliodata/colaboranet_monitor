@@ -6,6 +6,7 @@ from google import genai
 from google.genai import types
 
 TZ_MEXICO = ZoneInfo("America/Mexico_City")
+MODELO_DEFAULT = "gemini-3.5-flash-lite"
 
 _MESES_ES = {
     "enero": 1, "ene": 1,
@@ -166,12 +167,20 @@ def _es_linea_resumen_vencida(linea: str, fecha_hoy: date) -> bool:
     if not limpia or not re.match(r"^[-•*]\s+", limpia):
         return False
 
-    # No tocar líneas de estado de alumno sin tareas ("• *Alonso*: Sin tareas pendientes.")
-    if re.search(r"\bsin\s+(tareas|pendientes|novedades)\b", limpia, flags=re.IGNORECASE):
+    # No tocar líneas de estado sin novedades ("• *Alonso*: Sin tareas pendientes." o "No hay nada nuevo que avisar.")
+    if re.search(
+        r"\bsin\s+(tareas|pendientes|novedades)\b|\bno\s+hay\s+nada\s+nuevo\b",
+        limpia,
+        flags=re.IGNORECASE,
+    ):
         return False
 
     # 1. Etiquetas explícitas de evento vencido o pasado que el modelo llegue a colar
-    if re.search(r"\((evento\s+pasado|vencid[oa]|finalizad[oa]|concluid[oa])\)", limpia, flags=re.IGNORECASE):
+    if re.search(
+        r"\((evento\s+pasado|vencid[oa]|finalizad[oa]|concluid[oa])\)",
+        limpia,
+        flags=re.IGNORECASE,
+    ):
         return True
 
     # 2. Si la línea menciona fechas explícitas y la fecha MÁS RECIENTE es anterior a hoy -> vencida
@@ -185,11 +194,11 @@ def _es_linea_resumen_vencida(linea: str, fecha_hoy: date) -> bool:
 def limpiar_lineas_vencidas_resumen(texto_resumen: str, fecha_hoy: date) -> str:
     """
     Elimina del resumen final cualquier viñeta cuya fecha sea anterior a `fecha_hoy`
-    o que haya sido etiquetada como pasada/vencida. Si la sección de Avisos queda sin
-    viñetas tras limpiar, inserta '- Sin avisos vigentes por el momento.'
+    o que haya sido etiquetada como pasada/vencida. Si una sección queda vacía tras
+    limpiar, inserta un aviso explícito de que no hay nada nuevo que avisar.
     """
     if not texto_resumen:
-        return ""
+        return "*📢 Avisos y Circulares*\n- No hay nada nuevo que avisar."
 
     lineas_filtradas: list[str] = []
     for linea in texto_resumen.splitlines():
@@ -199,12 +208,21 @@ def limpiar_lineas_vencidas_resumen(texto_resumen: str, fecha_hoy: date) -> str:
 
     resultado = "\n".join(lineas_filtradas)
 
-    # Si Avisos y Circulares quedó vacío antes de la siguiente sección, deja un placeholder limpio
-    patron_avisos_vacios = r"(\*📢\s*Avisos y Circulares\*)\s*(?=\n\*📚|\Z)"
+    # Si Avisos y Circulares quedó sin viñetas, avisa explícitamente que no hay nada nuevo
+    patron_avisos_vacios = r"(\*📢\s*Avisos y Circulares\*)\s*(?=\n\*📚|\n\*⚡|\Z)"
     if re.search(patron_avisos_vacios, resultado):
         resultado = re.sub(
             patron_avisos_vacios,
-            r"\1\n- Sin avisos nuevos vigentes.",
+            r"\1\n- No hay nada nuevo que avisar.",
+            resultado,
+        )
+
+    # Si Mañana temprano quedó sin viñetas, avisa explícitamente que no hay nada nuevo
+    patron_manana_vacio = r"(\*⚡\s*Mañana temprano\*)\s*(?=\n\*|\Z)"
+    if re.search(patron_manana_vacio, resultado):
+        resultado = re.sub(
+            patron_manana_vacio,
+            r"\1\n- No hay nada nuevo que avisar.",
             resultado,
         )
 
@@ -213,7 +231,7 @@ def limpiar_lineas_vencidas_resumen(texto_resumen: str, fecha_hoy: date) -> str:
 
 
 def resumir_con_gemini(
-    datos_portal: dict, modelo: str = "gemini-3.5-flash-lite"
+    datos_portal: dict, modelo: str = MODELO_DEFAULT
 ) -> str:
     """Genera resumen familiar filtrado estrictamente desde `fecha_hoy` en adelante."""
     client = crear_cliente_genai()
@@ -261,7 +279,8 @@ def resumir_con_gemini(
         "*📢 Avisos y Circulares*\n"
         f"- Incluye ÚNICAMENTE avisos vigentes del {hoy_str} en adelante. "
         "Escribe siempre las fechas exactas (ej. fechas de pago o del evento) leídas dentro de los flyers/imágenes. "
-        f"OMITE cualquier aviso con fecha anterior a {hoy_str}.\n\n"
+        f"OMITE cualquier aviso con fecha anterior a {hoy_str}. "
+        "Si no hay avisos vigentes, escribe exactamente: - No hay nada nuevo que avisar.\n\n"
         "*📚 Tareas y Exámenes por niño*\n"
         "Para cada alumno (Alonso, Nicolás, Ellis, Dominic):\n"
         "• *<Nombre>*: lista cada tarea, proyecto, exposición o examen VIGENTE (del día de hoy en adelante), "
@@ -270,15 +289,15 @@ def resumir_con_gemini(
         "páginas, medio de entrega) y fecha de entrega/exposición (si es mañana usa 🔴 MAÑANA). "
         "Si no tiene nada vigente, escribe: Sin tareas pendientes.\n\n"
         "*⚡ Mañana temprano*\n"
-        "- Viñetas breves con pagos vigentes próximos (ej. comedor), entregas, materiales o firmas.\n\n"
+        "- Viñetas breves con pagos vigentes próximos (ej. comedor), entregas, materiales o firmas. "
+        "Si no hay nada nuevo que avisar para mañana temprano, escribe exactamente: - No hay nada nuevo que avisar.\n\n"
         "Reglas de formato: usa *negrita* con un solo asterisco pegado a las palabras, sin tablas ni texto de relleno."
     )
 
-    # Si el modelo configurado no existe o falla, hace fallback limpio
     modelos_a_probar = (
         [modelo]
-        if modelo == "gemini-3.5-flash-lite"
-        else [modelo, "gemini-3.5-flash-lite"]
+        if modelo == MODELO_DEFAULT
+        else [modelo, MODELO_DEFAULT]
     )
     ultimo_error = None
     texto_respuesta = ""
