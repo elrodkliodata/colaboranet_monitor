@@ -1,4 +1,5 @@
 from email import message_from_string
+import smtplib
 from unittest.mock import MagicMock, patch
 import pytest
 
@@ -142,6 +143,25 @@ def test_enviar_correo_envia_multipart_html_y_texto(mock_smtp_ssl, sample_resume
     subtipos = {part.get_content_subtype() for part in parsed.walk() if part.get_content_maintype() == "text"}
     assert "plain" in subtipos
     assert "html" in subtipos
+
+
+@patch("src.notifier.time.sleep")
+@patch("src.notifier.smtplib.SMTP")
+@patch("src.notifier.smtplib.SMTP_SSL")
+def test_enviar_correo_maneja_fallo_smtp_sin_interrumpir(
+    mock_smtp_ssl, mock_smtp, mock_sleep, sample_resumen, sample_config, capsys
+):
+    mock_smtp_ssl.return_value.__enter__.side_effect = smtplib.SMTPServerDisconnected(
+        "Connection unexpectedly closed"
+    )
+    mock_smtp.return_value.__enter__.side_effect = smtplib.SMTPServerDisconnected(
+        "Connection unexpectedly closed"
+    )
+
+    notifier.enviar_correo(sample_resumen, sample_config["notificaciones"])
+
+    salida = capsys.readouterr().out
+    assert "No se pudo enviar el correo tras 2 intentos" in salida
 
 
 @patch("src.notifier.enviar_correo")
