@@ -277,10 +277,11 @@ def resumir_con_gemini(
         "Eres un asistente familiar directo y ordenado para Rodrigo y Doreli. "
         f"HOY es {hoy_str}. Redacta el reporte diario en español con lectura ultra rápida:\n\n"
         "*📢 Avisos y Circulares*\n"
-        f"- Incluye ÚNICAMENTE avisos vigentes del {hoy_str} en adelante. "
+        f"- Incluye ÚNICAMENTE avisos y circulares vigentes del {hoy_str} en adelante. "
         "Escribe siempre las fechas exactas (ej. fechas de pago o del evento) leídas dentro de los flyers/imágenes. "
+        "NO listes cumpleaños de otros alumnos del colegio (salvo que alguno sea de Alonso, Nicolás, Ellis o Dominic). "
         f"OMITE cualquier aviso con fecha anterior a {hoy_str}. "
-        "Si no hay avisos vigentes, escribe exactamente: - No hay nada nuevo que avisar.\n\n"
+        "Si no hay avisos vigentes, escribe exactamente: No hay nada nuevo que avisar.\n\n"
         "*📚 Tareas y Exámenes por niño*\n"
         "Para cada alumno (Alonso, Nicolás, Ellis, Dominic):\n"
         "• *<Nombre>*: lista cada tarea, proyecto, exposición o examen VIGENTE (del día de hoy en adelante), "
@@ -290,7 +291,7 @@ def resumir_con_gemini(
         "Si no tiene nada vigente, escribe: Sin tareas pendientes.\n\n"
         "*⚡ Mañana temprano*\n"
         "- Viñetas breves con pagos vigentes próximos (ej. comedor), entregas, materiales o firmas. "
-        "Si no hay nada nuevo que avisar para mañana temprano, escribe exactamente: - No hay nada nuevo que avisar.\n\n"
+        "Si no hay nada nuevo que avisar para mañana temprano, escribe exactamente: No hay nada nuevo que avisar.\n\n"
         "Reglas de formato: usa *negrita* con un solo asterisco pegado a las palabras, sin tablas ni texto de relleno."
     )
 

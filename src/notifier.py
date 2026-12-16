@@ -239,7 +239,7 @@ def enviar_whatsapp(resumen: str, wa_cfg: dict):
 def enviar_correo(resumen: str, notif_cfg: dict):
     """Envía el resumen por correo electrónico vía Gmail SMTP en formato HTML + texto plano."""
     remitente = str(notif_cfg.get("gmail_remitente", "")).strip()
-    app_password = str(notif_cfg.get("gmail_app_password", "")).strip()
+    app_password = str(notif_cfg.get("gmail_app_password", "")).replace(" ", "").strip()
     destinatarios = [str(d).strip() for d in notif_cfg.get("destinatarios", []) if str(d).strip()]
 
     if not (remitente and app_password and destinatarios):
@@ -257,13 +257,31 @@ def enviar_correo(resumen: str, notif_cfg: dict):
     msg["To"] = ", ".join(destinatarios)
     msg.attach(MIMEText(texto_plano, "plain", "utf-8"))
     msg.attach(MIMEText(html_cuerpo, "html", "utf-8"))
+    raw_msg = msg.as_string()
 
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-        server.login(remitente, app_password)
-        server.sendmail(remitente, destinatarios, msg.as_string())
+    ultimo_err = None
+    for intento in range(1, 3):
+        try:
+            if intento == 1:
+                with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=20) as server:
+                    server.login(remitente, app_password)
+                    server.sendmail(remitente, destinatarios, raw_msg)
+            else:
+                with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as server:
+                    server.ehlo()
+                    server.starttls()
+                    server.ehlo()
+                    server.login(remitente, app_password)
+                    server.sendmail(remitente, destinatarios, raw_msg)
 
-    print(f"✅ Resumen enviado por correo a: {', '.join(destinatarios)}.")
+            print(f"✅ Resumen enviado por correo a: {', '.join(destinatarios)}.")
+            return
+        except Exception as exc:
+            ultimo_err = exc
+            print(f"⚠️ Intento {intento} de envío de correo falló: {exc}")
+            time.sleep(1.5)
 
+    print(f"⚠️ No se pudo enviar el correo tras 2 intentos ({ultimo_err}). Se continúa sin interrumpir el reporte.")
 
 def enviar_notificaciones(resumen: str, notif_cfg: dict):
     """Envía el reporte diario por WhatsApp, Telegram y/o Gmail en una sola corrida."""
