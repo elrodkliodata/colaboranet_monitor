@@ -213,7 +213,7 @@ def limpiar_lineas_vencidas_resumen(texto_resumen: str, fecha_hoy: date) -> str:
 
 
 def resumir_con_gemini(
-    datos_portal: dict, modelo: str = "gemini-2.5-flash"
+    datos_portal: dict, modelo: str = "gemini-3.5-flash-lite"
 ) -> str:
     """Genera resumen familiar filtrado estrictamente desde `fecha_hoy` en adelante."""
     client = crear_cliente_genai()
@@ -275,7 +275,11 @@ def resumir_con_gemini(
     )
 
     # Si el modelo configurado no existe o falla, hace fallback limpio
-    modelos_a_probar = [modelo] if modelo == "gemini-2.5-flash" else [modelo, "gemini-2.5-flash"]
+    modelos_a_probar = (
+        [modelo]
+        if modelo == "gemini-3.5-flash-lite"
+        else [modelo, "gemini-3.5-flash-lite"]
+    )
     ultimo_error = None
     texto_respuesta = ""
     for m in modelos_a_probar:
